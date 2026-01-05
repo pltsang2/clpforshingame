@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>眼動儀開心辦公室 (防連點修復版)</title>
+    <style>
+        /* === 基礎設定 === */
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            margin: 0; padding: 0;
+            background-color: #000; color: #fff;
+            overflow: hidden; user-select: none; cursor: crosshair;
+        }
+
+        #app { width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; }
+
+        /* 導航 */
+        .navbar {
+            width: 100%; height: 90px; background-color: #111;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 40px; border-bottom: 3px solid #f1c40f; z-index: 100;
+        }
+        .nav-title { color: #f1c40f; font-size: 32px; font-weight: bold; }
+        .home-btn {
+            background-color: #e67e22; border: 2px solid #fff; color: #fff;
+            font-size: 24px; padding: 10px 30px; border-radius: 50px; cursor: pointer;
+        }
+
+        /* 統計分數板 */
+        .score-board {
+            position: absolute; top: 110px; right: 40px;
+            background: #333; border: 3px solid #f1c40f; border-radius: 15px;
+            padding: 10px 25px; font-size: 28px; font-weight: bold; color: #fff;
+            z-index: 150; box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        .score-num { color: #f1c40f; font-size: 36px; margin-left: 10px; }
+
+        .screen { display: none; width: 100%; height: calc(100vh - 90px); flex-direction: column; align-items: center; justify-content: center; }
+        .screen.active { display: flex; }
+        h1 { font-size: 40px; color: #f1c40f; margin-bottom: 30px; text-shadow: 0 0 10px #f1c40f; }
+
+        /* === 主選單 === */
+        .menu-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px; width: 85%; }
+        .menu-card {
+            background: #222; border: 4px solid #444; border-radius: 20px;
+            padding: 30px; text-align: center; cursor: pointer; transition: 0.2s; position: relative;
+        }
+        .menu-card:hover { border-color: #fff; background: #333; transform: scale(1.05); }
+        .menu-icon { font-size: 70px; display: block; margin-bottom: 10px; }
+        .menu-title { font-size: 32px; font-weight: bold; }
+        .menu-badge {
+            position: absolute; top: -15px; right: -15px;
+            background: #e74c3c; color: #fff; width: 50px; height: 50px;
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 24px; font-weight: bold; border: 3px solid #fff;
+        }
+
+        /* === 任務 1: 剪紙 === */
+        .cut-scene {
+            width: 90%; max-width: 1000px; height: 400px;
+            position: relative; display: flex; align-items: center; justify-content: flex-start;
+        }
+        .paper-strip-container {
+            position: absolute; left: 0; width: 100%; height: 120px;
+            display: flex; flex-direction: column; z-index: 1;
+        }
+        .paper-half {
+            width: 100%; height: 50%; background: #fff;
+            position: relative; transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .paper-half.top { border-bottom: 2px dashed #ccc; transform-origin: bottom left; }
+        .paper-half.bottom { border-top: 2px dashed #ccc; transform-origin: top left; }
+        .paper-broken .paper-half.top { transform: rotate(-10deg) translateY(-50px); opacity: 0.5; }
+        .paper-broken .paper-half.bottom { transform: rotate(10deg) translateY(50px); opacity: 0.5; }
+
+        .cut-glow-line {
+            position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+            width: 0%; height: 10px; background: #00ff00;
+            z-index: 5; box-shadow: 0 0 20px #00ff00, 0 0 40px #00ff00;
+        }
+        .scissors {
+            position: absolute; left: 0; z-index: 10;
+            width: 160px; height: 160px; font-size: 120px;
+            display: flex; justify-content: center; align-items: center;
+            background: #000; border-radius: 50%; border: 5px solid #fff;
+            box-shadow: 0 0 15px #fff; transition: left 0.05s linear;
+            margin-left: -60px; 
+        }
+        .scissors.active-gaze {
+            border-color: #00ff00; box-shadow: 0 0 50px #00ff00;
+            animation: snip 0.2s infinite;
+        }
+        @keyframes snip { 0%{transform:scale(1);} 50%{transform:scale(1.1) rotate(-15deg);} 100%{transform:scale(1);} }
+
+        /* === 任務 2: 碎紙 === */
+        .shred-scene { position: relative; width: 350px; height: 600px; display: flex; justify-content: center; }
+        
+        .shredder-body {
+            position: absolute; bottom: 0; width: 100%; height: 250px;
+            background: #555; border-top: 15px solid #777;
+            border-radius: 10px 10px 0 0; z-index: 20;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 20px; color: #aaa;
+            pointer-events: none; /* 穿透點擊 */
+        }
+        .shredder-light {
+            width: 20px; height: 20px; border-radius: 50%; background: #333; margin-right: 10px;
+            box-shadow: 0 0 5px #000 inset;
+        }
+        .shredder-light.on { background: #ff0000; box-shadow: 0 0 20px #ff0000; }
+
+        .shred-paper {
+            width: 240px; height: 300px; background: #fff; border: 8px solid #000;
+            position: absolute; top: 0; z-index: 10; 
+            display: flex; justify-content: center; align-items: center;
+            font-size: 50px; font-weight: bold; color: #000;
+            cursor: pointer;
+        }
+        .shred-paper.active-gaze { background: #f1c40f; animation: shake 0.1s infinite; }
+        @keyframes shake { 0%{transform:rotate(0deg);} 25%{transform:rotate(2deg);} 75%{transform:rotate(-2deg);} }
+
+        .confetti-pile {
+            position: absolute; bottom: 10px; width: 100%; height: 100px;
+            z-index: 25; display: none; justify-content: center; flex-wrap: wrap; overflow: hidden;
+        }
+        .confetti-strip {
+            width: 10px; height: 30px; background: #fff; margin: 2px;
+            transform: rotate(var(--r)); animation: fall 0.5s ease-out;
+        }
+        @keyframes fall { from{transform:translateY(-50px) rotate(0);} to{transform:translateY(0) rotate(var(--r));} }
+
+        /* === 任務 3: 蓋印 === */
+        .pump-area {
+            position: relative; width: 400px; height: 400px;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .pump-target {
+            width: 300px; height: 300px;
+            border: 15px dashed #555; border-radius: 50%;
+            position: relative; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+            background: rgba(255,255,255,0.05);
+            transition: border-color 0.2s;
+        }
+        .pump-target.active { border-color: #e74c3c; border-style: solid; }
+        .pump-level {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 0%;
+            background-color: #e74c3c; opacity: 0.8;
+            transition: height 0.1s linear; 
+        }
+        .pump-level::after {
+            content: ""; position: absolute; top: -10px; left: 0; width: 200%; height: 20px;
+            background: inherit; opacity: 0.5; border-radius: 50%;
+            animation: wave 2s linear infinite;
+        }
+        @keyframes wave { 0%{transform:translateX(0);} 100%{transform:translateX(-50%);} }
+        .pump-icon { font-size: 80px; z-index: 2; position: relative; color: #fff; text-shadow: 0 2px 5px #000; }
+        
+        .stamp-final {
+            position: absolute; z-index: 50;
+            width: 280px; height: 280px; background: #fff;
+            border: 10px solid #c0392b; border-radius: 50%;
+            display: none; justify-content: center; align-items: center;
+            color: #c0392b; font-size: 150px; font-weight: bold;
+            transform: rotate(-15deg) scale(0.1);
+            animation: stampPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes stampPop { to { transform: rotate(-15deg) scale(1); } }
+
+        /* === 任務 4: 文件歸檔 === */
+        .filing-zone { width:100%; height:100%; position:relative; }
+        .folder { width:260px; height:200px; background:#f39c12; border:5px solid #fff; border-radius:10px 10px 0 0; position:absolute; display:flex; justify-content:center; align-items:center; font-size:50px; color:#000; font-weight:bold;}
+        .file { width:160px; height:220px; background:#fff; position:absolute; bottom:50px; left:50%; transform:translateX(-50%); display:flex; justify-content:center; align-items:center; font-size:80px; cursor:pointer;}
+
+        .feedback { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 200px; opacity: 0; pointer-events: none; transition: opacity 0.5s; z-index: 200; text-shadow: 0 0 50px #fff; }
+
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <div class="navbar">
+            <span class="nav-title">⚡ 眼動儀開心辦公室</span>
+            <button class="home-btn" onclick="goHome()">🏠 主選單</button>
+        </div>
+
+        <div id="screen-menu" class="screen active">
+            <div class="menu-grid">
+                <div class="menu-card" onclick="startCutGame()">
+                    <span class="menu-badge" id="badge-cut">0</span>
+                    <span class="menu-icon">✂️</span>
+                    <span class="menu-title">發光剪紙</span>
+                </div>
+                <div class="menu-card" onclick="startShredGame()">
+                    <span class="menu-badge" id="badge-shred">0</span>
+                    <span class="menu-icon">🗑️</span>
+                    <span class="menu-title">震動碎紙</span>
+                </div>
+                <div class="menu-card" onclick="startPumpGame()">
+                    <span class="menu-badge" id="badge-pump">0</span>
+                    <span class="menu-icon">💮</span>
+                    <span class="menu-title">充氣蓋印</span>
+                </div>
+                <div class="menu-card" onclick="startFileGame()">
+                    <span class="menu-badge" id="badge-file">0</span>
+                    <span class="menu-icon">📂</span>
+                    <span class="menu-title">文件歸檔</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="screen-cut" class="screen">
+            <div class="score-board">完成: <span id="score-cut" class="score-num">0</span> 次</div>
+            <h1>盯著剪刀把紙剪斷</h1>
+            <div class="cut-scene" id="cut-scene">
+                <div id="paper-container" class="paper-strip-container">
+                    <div class="paper-half top"></div>
+                    <div class="paper-half bottom"></div>
+                </div>
+                <div id="cut-glow" class="cut-glow-line"></div>
+                <div id="scissors" class="scissors" onmouseenter="startCut()" onmouseleave="stopCut()">✂️</div>
+            </div>
+        </div>
+
+        <div id="screen-shred" class="screen">
+            <div class="score-board">完成: <span id="score-shred" class="score-num">0</span> 次</div>
+            <h1>盯著文件往下碎</h1>
+            <div class="shred-scene">
+                <div id="shred-paper" class="shred-paper" onmouseenter="startShred()" onmouseleave="stopShred()">
+                    機密<br>DOC
+                </div>
+                <div class="shredder-body">
+                    <div id="shred-light" class="shredder-light"></div>
+                    碎紙機 3000
+                </div>
+                <div id="confetti-pile" class="confetti-pile"></div>
+            </div>
+        </div>
+
+        <div id="screen-pump" class="screen">
+            <div class="score-board">完成: <span id="score-pump" class="score-num">0</span> 次</div>
+            <h1>看著圓圈充氣蓋印</h1>
+            <div style="width:100%; height:100%; background:#fff; border:20px solid #333; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                <h2 style="color:#000; font-size:50px; margin-top:0;">優秀獎狀</h2>
+                <div class="pump-area">
+                    <div id="pump-target" class="pump-target" onmouseenter="startPump()" onmouseleave="stopPump()">
+                        <div id="pump-level" class="pump-level"></div>
+                        <div class="pump-icon">⭕</div>
+                    </div>
+                    <div id="stamp-final" class="stamp-final">叻!</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="screen-file" class="screen">
+            <div class="score-board">完成: <span id="score-file" class="score-num">0</span> 次</div>
+            <h1>拖放文件</h1>
+            <div class="filing-zone">
+                <div id="folder" class="folder" onmouseenter="dropFile()">歸檔</div>
+                <div id="file" class="file" onmouseenter="pickFile()">📄</div>
+            </div>
+        </div>
+
+        <div id="feedback" class="feedback">🎉</div>
+    </div>
+
+    <script>
+        // === 統計數據 ===
+        const stats = { cut: 0, shred: 0, pump: 0, file: 0 };
+        function updateScore(game) {
+            stats[game]++;
+            const el = document.getElementById(`score-${game}`);
+            if(el) el.innerText = stats[game];
+            const badge = document.getElementById(`badge-${game}`);
+            if(badge) badge.innerText = stats[game];
+        }
+
+        // === 狀態鎖 (Status Locks) ===
+        // 用來防止任務完成後，因為眼神還在原位而立刻重複觸發
+        let isCutLocked = false;
+        let isShredLocked = false;
+        let isPumpLocked = false;
+        let isFileLocked = false;
+
+        // === 音效系統 ===
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function resumeAudio() { if (audioCtx.state === 'suspended') audioCtx.resume(); }
+
+        function playSnip() {
+            const t = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.type='sawtooth'; osc.frequency.setValueAtTime(900, t); osc.frequency.exponentialRampToValueAtTime(100, t+0.1);
+            g.gain.setValueAtTime(0.05, t); g.gain.linearRampToValueAtTime(0, t+0.1);
+            osc.start(t); osc.stop(t+0.1);
+        }
+
+        function playPumpSound(pitch) {
+            const t = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.type='sine'; osc.frequency.value = 200 + (pitch * 5);
+            g.gain.setValueAtTime(0.1, t); g.gain.linearRampToValueAtTime(0, t+0.1);
+            osc.start(t); osc.stop(t+0.1);
+        }
+
+        let shredOsc = null;
+        function startShredSound() {
+            if(shredOsc) return;
+            const t = audioCtx.currentTime;
+            shredOsc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            shredOsc.connect(g); g.connect(audioCtx.destination);
+            shredOsc.type='square'; shredOsc.frequency.value=50;
+            g.gain.value=0.05; shredOsc.start(t);
+        }
+        function stopShredSound() { if(shredOsc){ shredOsc.stop(); shredOsc=null; } }
+
+        function playBreakSound() {
+            const t = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.type='square'; osc.frequency.setValueAtTime(100, t);
+            g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.01, t+0.2);
+            osc.start(t); osc.stop(t+0.2);
+            setTimeout(playSuccess, 200);
+        }
+        
+        function playSuccess() {
+            const t = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(523, t); osc.frequency.setValueAtTime(784, t+0.2);
+            g.gain.linearRampToValueAtTime(0, t+0.5);
+            osc.start(t); osc.stop(t+0.5);
+            speakCantonese();
+        }
+
+        function speakCantonese() {
+            if ('speechSynthesis' in window) {
+                const arr = ['你好叻', '做得好', '好犀利', '繼續加油', 'Excellent'];
+                const u = new SpeechSynthesisUtterance(arr[Math.floor(Math.random()*arr.length)]);
+                u.lang = 'zh-HK'; u.rate = 1; u.pitch = 1.2;
+                window.speechSynthesis.speak(u);
+            }
+        }
+
+        // === 全局控制 ===
+        function hideAll() {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            stopCut(); stopShred(); stopPump(); isFileDrag=false;
+            isCutLocked = false; isShredLocked = false; isPumpLocked = false; isFileLocked = false;
+        }
+        function goHome() { hideAll(); document.getElementById('screen-menu').classList.add('active'); }
+        function showFeedback(emoji) {
+            const el = document.getElementById('feedback'); el.innerText=emoji; el.style.opacity=1;
+            setTimeout(()=>el.style.opacity=0, 1500);
+        }
+
+        // === 1. 剪紙 ===
+        let cutPos = 0; let cutTimer = null; let snipTimer = null;
+        function startCutGame() { hideAll(); document.getElementById('screen-cut').classList.add('active'); resetCut(); }
+        function resetCut() {
+            isCutLocked = false; // 解鎖
+            cutPos = 0;
+            const sc = document.getElementById('scissors'); sc.style.left = '0px'; sc.style.display = 'flex';
+            document.getElementById('cut-glow').style.width = '0%';
+            document.getElementById('paper-container').classList.remove('paper-broken');
+        }
+        function startCut() {
+            if(isCutLocked) return; // 鎖定中，不執行
+            resumeAudio();
+            document.getElementById('scissors').classList.add('active-gaze');
+            snipTimer = setInterval(playSnip, 200);
+            if(cutTimer) clearInterval(cutTimer);
+            cutTimer = setInterval(() => {
+                cutPos += 0.8; 
+                const maxW = document.getElementById('cut-scene').clientWidth - 150;
+                document.getElementById('scissors').style.left = (cutPos/100 * maxW) + 'px';
+                document.getElementById('cut-glow').style.width = cutPos + '%';
+                if(cutPos >= 100) finishCut();
+            }, 20);
+        }
+        function stopCut() {
+            clearInterval(cutTimer); clearInterval(snipTimer); cutTimer=null; snipTimer=null;
+            document.getElementById('scissors').classList.remove('active-gaze');
+        }
+        function finishCut() {
+            isCutLocked = true; // 上鎖
+            stopCut(); updateScore('cut'); playBreakSound();
+            document.getElementById('paper-container').classList.add('paper-broken');
+            document.getElementById('scissors').style.display = 'none';
+            showFeedback('🎉');
+            setTimeout(resetCut, 3000);
+        }
+
+        // === 2. 碎紙 (重點修正) ===
+        let shredPos = 0; let shredTimer = null;
+        function startShredGame() { hideAll(); document.getElementById('screen-shred').classList.add('active'); resetShred(); }
+        function resetShred() {
+            isShredLocked = false; // 解鎖
+            shredPos = 0;
+            const p = document.getElementById('shred-paper');
+            p.style.top = '0px'; p.style.display = 'flex'; p.style.opacity=1;
+            document.getElementById('shred-light').classList.remove('on');
+            document.getElementById('confetti-pile').style.display='none';
+            document.getElementById('confetti-pile').innerHTML = ''; 
+        }
+        function startShred() {
+            if(isShredLocked) return; // 如果已鎖定，完全不執行
+            resumeAudio();
+            document.getElementById('shred-paper').classList.add('active-gaze');
+            document.getElementById('shred-light').classList.add('on');
+            startShredSound();
+            
+            if(shredTimer) clearInterval(shredTimer);
+            shredTimer = setInterval(()=>{
+                shredPos += 0.8; 
+                const limit = 350; 
+                document.getElementById('shred-paper').style.top = (shredPos/100 * limit) + 'px';
+                if(shredPos >= 100) finishShred();
+            }, 20);
+        }
+        function stopShred() {
+            clearInterval(shredTimer); shredTimer=null; stopShredSound();
+            document.getElementById('shred-paper').classList.remove('active-gaze');
+            document.getElementById('shred-light').classList.remove('on');
+        }
+        function finishShred() {
+            isShredLocked = true; // 立即上鎖！
+            stopShred(); // 停止震動和聲音
+            updateScore('shred'); playSuccess();
+            
+            document.getElementById('shred-paper').style.opacity = 0; // 隱藏紙張
+            
+            // 撒紙碎
+            const pile = document.getElementById('confetti-pile');
+            pile.style.display = 'flex';
+            for(let i=0; i<20; i++) {
+                const s = document.createElement('div'); s.className = 'confetti-strip';
+                s.style.setProperty('--r', (Math.random()*360)+'deg');
+                s.style.background = Math.random()>0.5 ? '#fff' : '#f1c40f';
+                pile.appendChild(s);
+            }
+            showFeedback('🗑️');
+            
+            // 3秒後才解鎖重置
+            setTimeout(resetShred, 3000);
+        }
+
+        // === 3. 充氣蓋印 ===
+        let pumpLevel = 0; let pumpTimer = null;
+        function startPumpGame() { hideAll(); document.getElementById('screen-pump').classList.add('active'); resetPump(); }
+        function resetPump() {
+            isPumpLocked = false; // 解鎖
+            pumpLevel = 0;
+            document.getElementById('pump-level').style.height = '0%';
+            document.getElementById('stamp-final').style.display = 'none';
+        }
+        function startPump() {
+            if(isPumpLocked) return; // 鎖定
+            resumeAudio();
+            document.getElementById('pump-target').classList.add('active');
+            if(pumpTimer) clearInterval(pumpTimer);
+            pumpTimer = setInterval(()=>{
+                pumpLevel += 1.5; 
+                document.getElementById('pump-level').style.height = pumpLevel + '%';
+                if(Math.floor(pumpLevel) % 5 === 0) playPumpSound(pumpLevel);
+                if(pumpLevel >= 100) finishPump();
+            }, 50);
+        }
+        function stopPump() {
+            clearInterval(pumpTimer); pumpTimer=null;
+            document.getElementById('pump-target').classList.remove('active');
+        }
+        function finishPump() {
+            isPumpLocked = true; // 上鎖
+            clearInterval(pumpTimer); updateScore('pump');
+            document.getElementById('stamp-final').style.display = 'flex';
+            playBreakSound(); showFeedback('💮');
+            setTimeout(resetPump, 3000);
+        }
+
+        // === 4. 文件歸檔 ===
+        let isFileDrag=false;
+        function startFileGame(){ hideAll(); document.getElementById('screen-file').classList.add('active'); resetFile(); }
+        function resetFile(){ 
+            isFileLocked = false; // 解鎖
+            const f=document.getElementById('file'); f.style.left='50%'; f.style.top='auto'; f.style.bottom='50px'; f.style.transform='translateX(-50%)'; f.style.opacity=1; 
+            const fo=document.getElementById('folder'); fo.style.left=(Math.random()*60+10)+'%'; fo.style.top=(Math.random()*40+5)+'%';
+            isFileDrag=false; 
+        }
+        function pickFile(){ 
+            if(isFileLocked) return;
+            isFileDrag=true; resumeAudio(); playPumpSound(10); document.getElementById('file').style.boxShadow='0 0 50px cyan'; 
+        }
+        document.addEventListener('mousemove',e=>{
+            if(!isFileDrag)return;
+            const f=document.getElementById('file'); f.style.left=e.clientX+'px'; f.style.top=e.clientY+'px'; f.style.bottom='auto'; f.style.transform='translate(-50%,-50%) rotate(-5deg)';
+        });
+        function dropFile(){
+            if(!isFileDrag)return;
+            isFileLocked = true; // 上鎖
+            updateScore('file'); playSuccess(); showFeedback('👍'); 
+            document.getElementById('file').style.opacity=0; isFileDrag=false;
+            setTimeout(resetFile, 1500);
+        }
+
+    </script>
+</body>
+</html>
